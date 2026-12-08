@@ -8,7 +8,7 @@ from langgraph.graph.message import MessagesState, add_messages
 from langchain_openai import ChatOpenAI
 from langchain_core.messages import HumanMessage, AIMessage, SystemMessage, BaseMessage
 from typing_extensions import TypedDict, Annotated
-from typing import Literal
+from typing import Literal, cast
 from pydantic import BaseModel, Field
 import operator
 from dotenv import load_dotenv
@@ -327,7 +327,7 @@ def create_hierarchical_system():
 
     def ceo_supervisor(state: TeamState) -> dict:
         """Top-level supervisor routes to the right department."""
-        decision = router_llm.invoke(
+        decision = cast(DepartmentRoute, router_llm.invoke(
             [
                 SystemMessage(
                     content=(
@@ -340,7 +340,7 @@ def create_hierarchical_system():
                 ),
                 *state["messages"],
             ]
-        )
+        ))
 
         return {
             "messages": [
@@ -359,11 +359,21 @@ def create_hierarchical_system():
                 last_ai = msg
                 break
 
-        if last_ai and "research" in last_ai.content.lower():
+        content = last_ai.content if last_ai else ""
+        if isinstance(content, str):
+            content_text = content.lower()
+        else:
+            content_text = " ".join(
+                block["text"]
+                for block in content
+                if isinstance(block, dict) and isinstance(block.get("text"), str)
+            ).lower()
+
+        if "research" in content_text:
             return "research_team"
-        elif last_ai and "content" in last_ai.content.lower():
+        elif "content" in content_text:
             return "content_team"
-        elif last_ai and "analysis" in last_ai.content.lower():
+        elif "analysis" in content_text:
             return "analysis_team"
         return "research_team"  # default
 

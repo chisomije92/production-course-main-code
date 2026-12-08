@@ -15,7 +15,7 @@ from langgraph.types import Send
 from langchain_openai import ChatOpenAI
 from langchain_core.messages import HumanMessage, AIMessage, SystemMessage, BaseMessage
 from typing_extensions import TypedDict, Annotated
-from typing import Literal
+from typing import Literal, cast
 from pydantic import BaseModel, Field
 import operator
 import json
@@ -72,8 +72,10 @@ def supervisor(state: ResearchState) -> dict:
     )
 
     try:
+        if not isinstance(response.content, str):
+            raise TypeError("Expected string response content")
         queries = json.loads(response.content)
-    except json.JSONDecodeError:
+    except (json.JSONDecodeError, TypeError):
         # Fallback: split by newlines
         queries = [
             f"{state['topic']} overview",
@@ -118,10 +120,13 @@ def search_agent(state: SearchTaskState) -> dict:
         ]
     )
 
+    content = response.content
     try:
-        results = json.loads(response.content)
-    except json.JSONDecodeError:
-        results = [{"title": query, "detail": response.content}]
+        if not isinstance(content, str):
+            raise TypeError("Expected string response content")
+        results = json.loads(content)
+    except (json.JSONDecodeError, TypeError):
+        results = [{"title": query, "detail": str(content)}]
 
     # Tag each finding with the query it came from
     for r in results:
@@ -248,7 +253,7 @@ def quality_checker(state: ResearchState) -> dict:
 
     review_llm = llm.with_structured_output(QualityReview)
 
-    review = review_llm.invoke(
+    review = cast(QualityReview, review_llm.invoke(
         [
             SystemMessage(
                 content=(
@@ -268,7 +273,7 @@ def quality_checker(state: ResearchState) -> dict:
                 )
             ),
         ]
-    )
+    ))
 
     # Force approve after 2 iterations to prevent infinite loops
     approved = review.approved or state["iteration"] >= 2
@@ -352,7 +357,7 @@ def demo_research_with_streaming():
     topic = "Best practices for building multi-agent AI systems"
     print(f"Streaming Research: {topic}\n")
 
-    initial_state = {
+    initial_state: ResearchState = {
         "messages": [],
         "topic": topic,
         "search_queries": [],
