@@ -5,7 +5,7 @@ Building reliable LLM applications
 
 import pytest
 from unittest.mock import Mock, patch
-from typing import Callable
+from typing import Callable, cast
 from pydantic import BaseModel, Field
 from langchain_openai import ChatOpenAI
 from langchain_core.prompts import ChatPromptTemplate
@@ -29,7 +29,7 @@ class QAChain:
     def ask(self, question: str) -> str:
         prompt_value = self.prompt.invoke({"question": question})
         response = self.llm.invoke(prompt_value)
-        return response.content
+        return cast(str, response.content)
 
 
 def test_qa_chain_with_mock():
@@ -84,7 +84,7 @@ class IntegrationTestSuite:
         results = []
         for case in test_cases:
             response = self.llm.invoke(case["question"])
-            content = response.content.lower()
+            content = cast(str, response.content).lower()
 
             passed = any(exp.lower() in content for exp in case["expected_contains"])
 
@@ -93,7 +93,7 @@ class IntegrationTestSuite:
             results.append(
                 {
                     "question": case["question"],
-                    "response": response.content,
+                    "response": cast(str, response.content),
                     "passed": passed,
                 }
             )
@@ -130,11 +130,12 @@ class LLMEvaluator:
         self.llm = ChatOpenAI(model="gpt-4o-mini", temperature=0)
 
     @traceable(name="evaluate_response")
-    def evaluate(self, question: str, response: str, reference: str = None) -> dict:
+    def evaluate(
+        self, question: str, response: str, reference: str | None = None
+    ) -> dict:
         """Evaluate a response on multiple dimensions."""
 
-        eval_prompt = ChatPromptTemplate.from_template(
-            """
+        eval_prompt = ChatPromptTemplate.from_template("""
 Evaluate this response on a scale of 1-10 for each criterion.
 
 Question: {question}
@@ -149,8 +150,7 @@ Rate each criterion (1-10):
 
 Respond with ONLY a JSON object:
 {{"correctness": X, "relevance": X, "clarity": X, "completeness": X, "overall": X}}
-"""
-        )
+""")
 
         reference_section = ""
         if reference:
@@ -167,7 +167,10 @@ Respond with ONLY a JSON object:
         )
 
         try:
-            scores = json.loads(response_obj.content)
+            content = response_obj.content
+            if not isinstance(content, str):
+                return {"error": "Failed to parse evaluation"}
+            scores = json.loads(content)
             return scores
         except json.JSONDecodeError:
             return {"error": "Failed to parse evaluation"}
@@ -251,7 +254,7 @@ def demo_regression_testing():
     llm = ChatOpenAI(model="gpt-4o-mini", temperature=0)
 
     def qa_chain(question: str) -> str:
-        return llm.invoke(question).content
+        return cast(str, llm.invoke(question).content)
 
     # Test cases
     test_cases = [
@@ -376,6 +379,20 @@ def qa_target(inputs: dict) -> dict:
 eval_llm = ChatOpenAI(model="gpt-4o-mini", temperature=0)
 
 
+def _content_to_text(content) -> str:
+    """Convert string or block-based model content to plain text."""
+    if isinstance(content, str):
+        return content
+
+    parts = []
+    for block in content:
+        if isinstance(block, str):
+            parts.append(block)
+        elif isinstance(block, dict) and isinstance(block.get("text"), str):
+            parts.append(block["text"])
+    return "".join(parts)
+
+
 def correctness(run, example) -> dict:
     """LLM-as-judge evaluator for correctness against reference answer."""
     prediction = run.outputs.get("answer", "")
@@ -396,7 +413,7 @@ def correctness(run, example) -> dict:
             question=question, submission=prediction, reference=reference
         )
     )
-    score = 1.0 if result.content.strip().upper() == "Y" else 0.0
+    score = 1.0 if _content_to_text(result.content).strip().upper() == "Y" else 0.0
     return {"key": "correctness", "score": score}
 
 
@@ -415,7 +432,7 @@ def helpfulness(run, example) -> dict:
     result = eval_llm.invoke(
         grade_prompt.format(question=question, response=prediction)
     )
-    score = 1.0 if result.content.strip().upper() == "Y" else 0.0
+    score = 1.0 if _content_to_text(result.content).strip().upper() == "Y" else 0.0
     return {"key": "helpfulness", "score": score}
 
 
@@ -465,12 +482,12 @@ def run_evaluation(dataset_name: str):
 
     for result in results:
         question = result["run"].inputs.get("question", "N/A")
-        answer = result["run"].outputs.get("answer", "N/A")
+        answer = (result["run"].outputs or {}).get("answer", "N/A")
 
         print(f"\nQ: {question}")
         print(f"A: {answer[:80]}...")
 
-        for eval_result in result["evaluation_results"]["results"]:
+        for eval_result in result["evaluation_results"].get("results", []):
             print(f"  {eval_result.key}: {eval_result.score}")
 
     return results

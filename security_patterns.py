@@ -167,6 +167,9 @@ Only respond with the JSON, nothing else.""",
 
         response = self.chain.invoke({"input": user_input})
 
+        if not isinstance(response.content, str):
+            return {"safe": False, "reason": "Failed to parse security check"}
+
         try:
             return json.loads(response.content)
         except json.JSONDecodeError:
@@ -308,7 +311,15 @@ class SecurePipeline:
 
         # Step 4: Process with LLM
         response = self.llm.invoke(sanitized)
-        output = response.content
+        content = response.content
+        output = (
+            content
+            if isinstance(content, str)
+            else "".join(
+                part if isinstance(part, str) else str(part.get("text", ""))
+                for part in content
+            )
+        )
 
         # Step 5: Output validation
         is_valid, cleaned_output, val_reason = self.validator.validate(output)
@@ -339,7 +350,7 @@ def demo_secure_pipeline():
         if result["blocked"]:
             print(f"  ⚠️ BLOCKED")
         else:
-            print(f"  ✅ Output: {result['output'][:80]}...")
+            print(f"  ✅ Output: {str(result['output'])[:80]}...")
 
         if result["security_notes"]:
             print(f"  Notes: {result['security_notes']}")
