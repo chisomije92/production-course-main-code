@@ -8,7 +8,7 @@ from langchain_openai import ChatOpenAI
 from langchain_core.messages import HumanMessage, AIMessage, SystemMessage, BaseMessage
 from typing_extensions import TypedDict, Annotated
 from langgraph.graph.message import add_messages
-from typing import Literal
+from typing import Literal, cast
 from pydantic import BaseModel, Field
 import operator
 from dotenv import load_dotenv
@@ -50,7 +50,7 @@ def create_customer_service_system():
         handoff_llm = llm.with_structured_output(HandoffDecision)
 
         messages = [SystemMessage(content=system)] + state["messages"]
-        decision = handoff_llm.invoke(messages)
+        decision = cast(HandoffDecision, handoff_llm.invoke(messages))
 
         if decision.handoff_to == "end":
             # Answer directly

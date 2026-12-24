@@ -8,7 +8,7 @@ from langgraph.graph.message import add_messages
 from langchain_openai import ChatOpenAI
 from langchain_core.messages import HumanMessage, AIMessage, SystemMessage, BaseMessage
 from typing_extensions import TypedDict, Annotated
-from typing import Literal
+from typing import Literal, cast
 from pydantic import BaseModel, Field
 import operator
 import json
@@ -165,7 +165,7 @@ def create_shared_fields_pipeline():
         )
 
         try:
-            data = json.loads(response.content)
+            data = json.loads(cast(str, response.content))
         except json.JSONDecodeError:
             data = [{"source": "llm", "finding": response.content}]
 
@@ -191,7 +191,7 @@ def create_shared_fields_pipeline():
             ]
         )
 
-        content = response.content
+        content = cast(str, response.content)
         analysis = content
         confidence = 0.7  # default
 
@@ -228,9 +228,9 @@ def create_shared_fields_pipeline():
         )
 
         try:
-            recs = json.loads(response.content)
+            recs = json.loads(cast(str, response.content))
         except json.JSONDecodeError:
-            recs = [response.content]
+            recs = [cast(str, response.content)]
 
         return {"recommendations": recs}
 
@@ -343,23 +343,26 @@ def create_blackboard_system():
         """Reads latest draft from blackboard, writes critique or approves."""
         latest_draft = state["drafts"][-1] if state["drafts"] else "No draft yet"
 
-        decision = critic_llm.invoke(
-            [
-                SystemMessage(
-                    content=(
-                        "You are a strict editor. Review the draft for clarity, accuracy, "
-                        "and engagement. Approve ONLY if it's genuinely good. "
-                        "If iteration is 3 or more, be more lenient."
-                    )
-                ),
-                HumanMessage(
-                    content=(
-                        f"Topic: {state['topic']}\n"
-                        f"Iteration: {state['iteration']}\n"
-                        f"Draft: {latest_draft}"
-                    )
-                ),
-            ]
+        decision = cast(
+            ApprovalDecision,
+            critic_llm.invoke(
+                [
+                    SystemMessage(
+                        content=(
+                            "You are a strict editor. Review the draft for clarity, accuracy, "
+                            "and engagement. Approve ONLY if it's genuinely good. "
+                            "If iteration is 3 or more, be more lenient."
+                        )
+                    ),
+                    HumanMessage(
+                        content=(
+                            f"Topic: {state['topic']}\n"
+                            f"Iteration: {state['iteration']}\n"
+                            f"Draft: {latest_draft}"
+                        )
+                    ),
+                ]
+            ),
         )
 
         # Force approval after 3 iterations to prevent infinite loops

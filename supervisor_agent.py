@@ -9,7 +9,7 @@ from langchain_core.messages import HumanMessage, AIMessage, SystemMessage, Base
 from langchain_core.prompts import ChatPromptTemplate
 from typing_extensions import TypedDict, Annotated
 from langgraph.graph.message import add_messages
-from typing import Literal
+from typing import Literal, cast
 from pydantic import BaseModel, Field
 import operator
 from dotenv import load_dotenv
@@ -54,7 +54,7 @@ def create_supervisor_system():
 
         messages = [SystemMessage(content=system_prompt)] + state["messages"]
 
-        decision = supervisor_llm.invoke(messages)
+        decision = cast(RouteDecision, supervisor_llm.invoke(messages))
 
         if decision.next == "FINISH":
             return {"next_agent": "FINISH", "task_complete": True}
@@ -103,7 +103,7 @@ def create_supervisor_system():
             ]
         )
 
-        context = "\n".join([m.content for m in state["messages"][-5:]])
+        context = "\n".join([cast(str, m.content) for m in state["messages"][-5:]])
         response = llm.invoke(prompt.format_messages(context=context))
 
         return {"messages": [AIMessage(content=f"[Writer] {response.content}")]}
@@ -119,7 +119,7 @@ def create_supervisor_system():
             ]
         )
 
-        context = "\n".join([m.content for m in state["messages"][-3:]])
+        context = "\n".join([cast(str, m.content) for m in state["messages"][-3:]])
         response = llm.invoke(prompt.format_messages(context=context))
 
         return {"messages": [AIMessage(content=f"[Critic] {response.content}")]}
@@ -128,7 +128,7 @@ def create_supervisor_system():
         # Get the last substantial response
         for msg in reversed(state["messages"]):
             if isinstance(msg, AIMessage) and "[Writer]" in msg.content:
-                content = msg.content.replace("[Writer] ", "")
+                content = cast(str, msg.content).replace("[Writer] ", "")
                 return {"final_response": content}
 
         return {"final_response": "Task completed."}

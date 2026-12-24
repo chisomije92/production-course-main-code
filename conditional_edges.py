@@ -1,7 +1,7 @@
 from langchain.chat_models import init_chat_model
 from langgraph.graph import StateGraph, START, END
 from typing_extensions import TypedDict, Annotated
-from typing import Literal
+from typing import Literal, cast
 from langchain_core.messages import HumanMessage, AIMessage, BaseMessage, SystemMessage
 import operator
 from dotenv import load_dotenv
@@ -23,7 +23,7 @@ def demo_basic_routing():
             f"Classify this query as 'question', 'command', or 'statement'. "
             f"Reply with just the word.\n\n{state['query']}"
         )
-        return {"query_type": response.content.lower().strip()}
+        return {"query_type": cast(str, response.content).lower().strip()}
 
     def handle_question(state: RouterState) -> dict:
         response = llm.invoke(f"Answer this question: {state['query']}")
@@ -88,7 +88,7 @@ def demo_basic_routing():
     ]
 
     for query in queries:
-        result = app.invoke({"query": query})
+        result = app.invoke(cast(RouterState, {"query": query}))
         print(f"Query: {query}")
         print(f"Type: {result['query_type']}")
         print(f"Response: {result['response']}")
@@ -111,7 +111,7 @@ def demo_conditional_loop():
             f"Content: {state['content']}"
         )
         try:
-            score = int(response.content.strip())
+            score = int(cast(str, response.content).strip())
         except:
             score = 5
         return {"quality_score": score}
@@ -201,8 +201,8 @@ def demo_multi_path_routing():
         )
 
         return {
-            "urgency": urgency_response.content.lower().strip(),
-            "complexity": complexity_response.content.lower().strip(),
+            "urgency": cast(str, urgency_response.content).lower().strip(),
+            "complexity": cast(str, complexity_response.content).lower().strip(),
         }
 
     def urgent_complex_handler(state: TaskState) -> dict:
@@ -287,7 +287,7 @@ def demo_multi_path_routing():
     ]
 
     for task in tasks:
-        result = app.invoke({"task": task})
+        result = app.invoke(cast(TaskState, {"task": task}))
         print(f"Task: {task}")
         print(f"Urgency: {result['urgency']} | Complexity: {result['complexity']}")
         print(f"Handler: {result['handler']}")
